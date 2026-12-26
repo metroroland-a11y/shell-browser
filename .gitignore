@@ -1,0 +1,32 @@
+# Xcode / SwiftPM build output
+.build/
+DerivedData/
+build/
+*.xcarchive
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+
+# Build artifacts
+*.ipa
+SSHTunnel-unsigned.ipa
+Payload/
+
+# macOS
+.DS_Store
+
+# Never commit private credentials, keys or logs
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+*.token
+id_ed25519
+id_ed25519.*
+id_rsa
+id_rsa.*
+.env
+.env.*
+.git-credentials*
+ci-failure.log

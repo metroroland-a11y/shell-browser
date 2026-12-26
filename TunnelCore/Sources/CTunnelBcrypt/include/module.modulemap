@@ -1,0 +1,4 @@
+module CTunnelBcrypt [system][extern_c] {
+ header "../bcrypt-kdf.h"
+ export *
+}

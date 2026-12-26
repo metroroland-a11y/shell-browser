@@ -1,0 +1,6 @@
+The files in this directory (bcrypt-kdf.c, bcrypt-kdf.h, bcrypt.c, bcrypt.h,
+blf.c, blf.h) are derived from OpenBSD's bcrypt_pbkdf implementation
+(OpenBSD src/lib/libutil/bcrypt_pbkdf.c, bcrypt.c, and src/lib/libc/crypt/blf.c)
+and are distributed under the OpenBSD ISC-style licence retained in each file's
+header. They are vendored unmodified (apart from the public prefix on the entry
+points) via Citadel's CCitadelBcrypt module.

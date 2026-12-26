@@ -1,0 +1,88 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+# Needed so the post-build step can push the unsigned IPA to the build-artifacts
+# branch with the workflow token.
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build unsigned IPA (no Mac needed)
+    # GitHub's arm64 macOS runner pool (macos-26 / xcode-27) has had long queues and
+    # "not acquired" cancellations since Nov 2026. macos-26-intel is also a free
+    # standard public-repo runner and has been starting quickly.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: |
+          set -o pipefail
+          { xcodebuild -version; swift --version; } 2>&1 | tee "$RUNNER_TEMP/steps.log"
+
+      # SSHTunnel.xcodeproj is committed (generated from project.yml with XcodeGen), so
+      # no Homebrew/XcodeGen install is needed on the runner. Regenerate locally with:
+      #   xcodegen generate
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SSHTunnel.xcodeproj \
+            -scheme SSHTunnel \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/SSHTunnel.app"
+          test -d "$APP"
+          rm -rf "$RUNNER_TEMP/Payload" SSHTunnel-unsigned.ipa
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          (cd "$RUNNER_TEMP" && zip -qry "$GITHUB_WORKSPACE/SSHTunnel-unsigned.ipa" Payload)
+          ls -lh SSHTunnel-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SSHTunnel-unsigned-ipa
+          path: SSHTunnel-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA to build-artifacts branch
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rm -rf iparepo
+          mkdir iparepo
+          cd iparepo
+          git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin build-artifacts 2>/dev/null; then
+            git checkout -q -B build-artifacts FETCH_HEAD
+          else
+            git checkout -q --orphan build-artifacts
+          fi
+          cp "$GITHUB_WORKSPACE/SSHTunnel-unsigned.ipa" ./SSHTunnel-unsigned.ipa
+          git add SSHTunnel-unsigned.ipa
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Unsigned IPA for ${GITHUB_SHA}" || true
+          git push -q --force origin build-artifacts
